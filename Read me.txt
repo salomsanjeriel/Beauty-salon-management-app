@@ -1,0 +1,9 @@
+I have connected my Data Base (name "beasal" short form for beauty saloon) to VS code using Maven project. In pom.xml 
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <version>9.4.0</version>
+    </dependency>
+
+
+The java file is in: D:\secondSemProjectPrograming\demo\src\test\java\com\example\AppTest.java

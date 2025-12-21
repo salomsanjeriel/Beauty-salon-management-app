@@ -1,11 +1,10 @@
-package com.example.gui;
+package com.example.gui.customer;
 
 import javax.swing.*;
 import javax.swing.border.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -13,14 +12,15 @@ import javax.imageio.ImageIO;
 
 // DAO + model + service imports
 import com.example.dao.ServiceDao;
+import com.example.gui.LoginUI;
 import com.example.dao.EmployeeDao;
 import com.example.dao.AppointmentDao;
-import com.example.dao.CustomerDao;
 import com.example.model.Service;
 import com.example.model.Employee;
 import com.example.model.Appointment;
 import com.example.auth.Session;
 import com.example.service.AppointmentService;
+
 
 public class CustomerScreen extends JFrame {
     // ---- Router (CardLayout) ----
@@ -40,12 +40,12 @@ public class CustomerScreen extends JFrame {
     // DAOs + service
     private final ServiceDao serviceDao = new ServiceDao();
     private final EmployeeDao employeeDao = new EmployeeDao();
-
-    // used for "My Appointments" listing (ApptView + findByCustomer)
     private final AppointmentDao appointmentDao = new AppointmentDao();
 
     // used for booking logic (validation + slot check + insert)
     private final AppointmentService appointmentService = new AppointmentService();
+    // used for feedback
+    private final com.example.service.CustomerService customerService = new com.example.service.CustomerService();
 
     // selection state for booking flow
     private Service selectedService = null;
@@ -78,19 +78,14 @@ public class CustomerScreen extends JFrame {
 
         shell.add(routePanel, BorderLayout.CENTER);
         setContentPane(shell);
+        debugResources();
 
         go(PAGE_BOOK);
     }
 
-    // Resolve logged-in or fallback customer id
+    
     private Integer getActiveCustomerIdOrNull() {
-        Integer id = Session.getCustomerId();
-        if (id != null) return id;
-        try {
-            return new CustomerDao().findAnyCustomerId().orElse(null);
-        } catch (RuntimeException ex) {
-            return null;
-        }
+        return Session.getCustomerId();
     }
 
     // Centralized navigation that can rebuild pages just-in-time
@@ -208,14 +203,14 @@ public class CustomerScreen extends JFrame {
         outer.add(timeSlots());
         outer.add(Box.createVerticalStrut(12));
 
-        outer.add(new JLabel("Additional Notes (Optional)"));
-        JTextArea notes = new JTextArea(3, 30);
-        notes.setLineWrap(true);
-        notes.setWrapStyleWord(true);
-        notes.setBorder(new CompoundBorder(new LineBorder(new Color(230, 230, 235), 1, true),
-                new EmptyBorder(10, 10, 10, 10)));
-        outer.add(notes);
-        outer.add(Box.createVerticalStrut(16));
+        // outer.add(new JLabel("Additional Notes (Optional)"));
+        // JTextArea notes = new JTextArea(3, 30);
+        // notes.setLineWrap(true);
+        // notes.setWrapStyleWord(true);
+        // notes.setBorder(new CompoundBorder(new LineBorder(new Color(230, 230, 235), 1, true),
+        //         new EmptyBorder(10, 10, 10, 10)));
+        // outer.add(notes);
+        // outer.add(Box.createVerticalStrut(16));
 
         JButton confirm = gradientButton("Confirm Booking");
         confirm.addActionListener(e -> {
@@ -264,20 +259,18 @@ public class CustomerScreen extends JFrame {
                 // Build Appointment model (new style)
                 Appointment ap = new Appointment(
                         customerId,
-                        selectedEmployee.id,   // adjust if you have getId()
-                        selectedService.id,    // adjust if you have getId()
+                        selectedEmployee.getId(),   
+                        selectedService.getId(),   
                         ld,
                         lt
                 );
-                // status defaults to "BOOKED" in the constructor; if not, set manually:
-                // ap.setStatus("BOOKED");
 
                 // Use service (handles validation + slot check + DAO insert)
                 int appId = appointmentService.create(ap);
 
                 JOptionPane.showMessageDialog(this,
                         "Booking Confirmed!\n#" + appId + "\n" +
-                                selectedService.name + " with " + selectedEmployee.fullName() + "\n" +
+                                selectedService.getName() + " with " + selectedEmployee.getFullName() + "\n" +
                                 ld + " " + timeStr,
                         "Success", JOptionPane.INFORMATION_MESSAGE);
 
@@ -311,26 +304,29 @@ public class CustomerScreen extends JFrame {
         card.setBorder(new CompoundBorder(new LineBorder(new Color(238, 233, 246), 1, true),
                 new EmptyBorder(10, 10, 10, 10)));
 
-        JLabel img = new JLabel(scaleToFit(
-                svc.imagePath != null ? svc.imagePath : "images/placeholder.png", 460, 220));
-        card.add(img, BorderLayout.NORTH);
+        String file = (svc.getImagePath() != null && !svc.getImagePath().isBlank())
+                ? svc.getImagePath()
+                : "placeholder.png";
 
+        JLabel img = new JLabel(loadResourceImage("images/" + file, 460, 220));
+        card.add(img, BorderLayout.NORTH);
+        
         JPanel info = new JPanel(new BorderLayout());
         info.setOpaque(false);
 
         JPanel left = new JPanel();
         left.setOpaque(false);
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
-        JLabel t = new JLabel(svc.name);
+        JLabel t = new JLabel(svc.getName());
         t.setFont(t.getFont().deriveFont(Font.BOLD, 16f));
-        JLabel d = new JLabel(svc.description);
+        JLabel d = new JLabel(svc.getDescription());
         d.setForeground(new Color(90, 90, 95));
-        JLabel dur = new JLabel("Duration: " + svc.duration + " min");
+        JLabel dur = new JLabel("Duration: " + svc.getDuration() + " min");
         dur.setForeground(new Color(90, 90, 95));
         left.add(t); left.add(Box.createVerticalStrut(2)); left.add(d);
         left.add(Box.createVerticalStrut(4)); left.add(dur);
 
-        JLabel pr = new JLabel(String.format("$%.2f", svc.price));
+        JLabel pr = new JLabel(String.format("Rs%.2f", svc.getPrice()));
         pr.setFont(pr.getFont().deriveFont(Font.BOLD, 15f));
         pr.setForeground(new Color(197, 17, 98));
 
@@ -342,6 +338,8 @@ public class CustomerScreen extends JFrame {
             @Override public void mouseClicked(MouseEvent e) {
                 highlight(card);
                 selectedService = svc;
+                //System.out.println("Selected service ID = " + selectedService.getId());
+
                 reloadStaffForSelectedService();
             }
         });
@@ -355,9 +353,9 @@ public class CustomerScreen extends JFrame {
         currentStaffList = java.util.Collections.emptyList();
         if (selectedService == null) return;
 
-        currentStaffList = employeeDao.findByService(selectedService.id);
+        currentStaffList = employeeDao.findByService(selectedService.getId());
         for (Employee emp : currentStaffList) {
-            staffBox.addItem(emp.fullName());
+            staffBox.addItem(emp.getFullName());
         }
     }
 
@@ -388,45 +386,97 @@ public class CustomerScreen extends JFrame {
         list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
 
         for (var a : appts) {
-            list.add(appointmentRow(
-                    a.date.toString(),
-                    a.time.toString(),
-                    a.service,
-                    a.staff,
-                    a.price != null ? "$" + a.price : ""
-            ));
-            list.add(Box.createVerticalStrut(10));
-        }
+        list.add(appointmentRow(a));   // pass whole object now
+        list.add(Box.createVerticalStrut(10));
+}
+
 
         card.add(list);
         return card;
     }
 
-    private JComponent appointmentRow(String date, String time, String service, String staff, String price) {
+    private JComponent appointmentRow(AppointmentDao.ApptView a) {
         RoundedPanel row = new RoundedPanel(14);
         row.setOpaque(false);
-        row.setBorder(new CompoundBorder(new LineBorder(new Color(238, 233, 246), 1, true),
-                new EmptyBorder(12, 12, 12, 12)));
+        row.setBorder(new CompoundBorder(
+                new LineBorder(new Color(238, 233, 246), 1, true),
+                new EmptyBorder(12, 12, 12, 12)
+        ));
         row.setLayout(new BorderLayout(10, 0));
 
-        JLabel left = new JLabel(date + "  •  " + time);
-        left.setFont(left.getFont().deriveFont(Font.BOLD, 14f));
+        // ---- LEFT: date, time, service, staff, status ----
+        JLabel top = new JLabel(a.date + "  •  " + a.time);
+        top.setFont(top.getFont().deriveFont(Font.BOLD, 14f));
 
-        JLabel mid = new JLabel(service + "  —  " + staff);
-        mid.setForeground(new Color(90, 90, 95));
+        String staffText = (a.staff == null || a.staff.isBlank())
+                ? "Unknown staff"
+                : a.staff;
 
-        JLabel right = new JLabel(price);
-        right.setForeground(new Color(197, 17, 98));
-        right.setFont(right.getFont().deriveFont(Font.BOLD));
+        String statusText = (a.status == null) ? "" : ("  [" + a.status + "]");
+        JLabel bottom = new JLabel(a.service + "  —  " + staffText + statusText);
+        bottom.setForeground(new Color(90, 90, 95));
 
         JPanel center = new JPanel(new GridLayout(2, 1));
         center.setOpaque(false);
-        center.add(left); center.add(mid);
+        center.add(top);
+        center.add(bottom);
 
         row.add(center, BorderLayout.CENTER);
+
+        // ---- RIGHT: price + cancel / pending label ----
+        JPanel right = new JPanel();
+        right.setOpaque(false);
+        right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
+
+        JLabel priceLbl = new JLabel(a.price != null ? "Rs." + a.price : "");
+        priceLbl.setForeground(new Color(197, 17, 98));
+        priceLbl.setFont(priceLbl.getFont().deriveFont(Font.BOLD));
+
+        right.add(priceLbl);
+        right.add(Box.createVerticalStrut(6));
+
+        // Button or label depending on status
+        if ("BOOKED".equalsIgnoreCase(a.status)) {
+            JButton cancelBtn = new JButton("Request Cancel");
+            styleButtonTonal(cancelBtn);
+            cancelBtn.addActionListener(e -> {
+                int choice = JOptionPane.showConfirmDialog(
+                        this,
+                        "Request cancellation for this appointment?\n"
+                                + a.service + " with " + staffText + "\n"
+                                + a.date + " " + a.time,
+                        "Confirm",
+                        JOptionPane.YES_NO_OPTION
+                );
+                if (choice == JOptionPane.YES_OPTION) {
+                    try {
+                        appointmentService.requestCancellation(a.appId);
+                        JOptionPane.showMessageDialog(this,
+                                "Cancellation request sent.",
+                                "Request sent",
+                                JOptionPane.INFORMATION_MESSAGE);
+                        go(PAGE_APPTS); // reload appointments page
+                    } catch (RuntimeException ex) {
+                        JOptionPane.showMessageDialog(this,
+                                "Error requesting cancellation:\n" + ex.getMessage(),
+                                "Error",
+                                JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            });
+            right.add(cancelBtn);
+
+        } else if ("PENDING_CANCEL".equalsIgnoreCase(a.status)) {
+            JLabel pending = new JLabel("Cancellation pending");
+            pending.setForeground(new Color(255, 140, 0)); // orange-ish
+            pending.setFont(pending.getFont().deriveFont(Font.ITALIC, 12f));
+            right.add(pending);
+        }
+
         row.add(right, BorderLayout.EAST);
         return row;
     }
+
 
     // -------------------- FEEDBACK --------------------
     private JComponent buildFeedbackPage() {
@@ -443,7 +493,26 @@ public class CustomerScreen extends JFrame {
                 new EmptyBorder(10, 10, 10, 10)));
 
         JButton submit = gradientButton("Submit Feedback");
-        submit.addActionListener(e -> JOptionPane.showMessageDialog(this, "Thanks for your feedback!"));
+        submit.addActionListener(e -> {
+            Integer cid = getActiveCustomerIdOrNull();
+            if (cid == null) {
+                JOptionPane.showMessageDialog(this, "You must be logged in to submit feedback.", "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            String txt = ta.getText().trim();
+            if (txt.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Please enter some feedback.", "Warning", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            try {
+                customerService.submitFeedback(cid, txt);
+                JOptionPane.showMessageDialog(this, "Thank you! Your feedback has been submitted.", "Success", JOptionPane.INFORMATION_MESSAGE);
+                ta.setText(""); // clear
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Error: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        });
 
         card.add(l1);
         card.add(Box.createVerticalStrut(6));
@@ -539,26 +608,6 @@ public class CustomerScreen extends JFrame {
         return b;
     }
 
-    private ImageIcon scaleToFit(String path, int maxW, int maxH) {
-        try {
-            BufferedImage src = ImageIO.read(new File(path));
-            if (src == null) throw new Exception("Invalid");
-            double scale = Math.min(maxW / (double) src.getWidth(), maxH / (double) src.getHeight());
-            int w = (int) (src.getWidth() * scale);
-            int h = (int) (src.getHeight() * scale);
-            Image img = src.getScaledInstance(w, h, Image.SCALE_SMOOTH);
-            return new ImageIcon(img);
-        } catch (Exception ex) {
-            BufferedImage img = new BufferedImage(maxW, maxH, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = img.createGraphics();
-            g.setColor(new Color(240, 240, 245));
-            g.fillRect(0, 0, maxW, maxH);
-            g.setColor(Color.GRAY);
-            g.drawString("No image", 10, maxH / 2);
-            g.dispose();
-            return new ImageIcon(img);
-        }
-    }
 
     private JComponent chip(String text, Color bg, Color fg) {
         JLabel label = new JLabel(text);
@@ -704,7 +753,49 @@ public class CustomerScreen extends JFrame {
         ));
     }
 
+    private ImageIcon loadResourceImage(String resourcePath, int maxW, int maxH) {
+        try {
+            var stream = getClass().getClassLoader().getResourceAsStream(resourcePath);
+            if (stream == null) throw new Exception("Not found: " + resourcePath);
+
+            BufferedImage src = ImageIO.read(stream);
+
+            double scale = Math.min(
+                    maxW / (double) src.getWidth(),
+                    maxH / (double) src.getHeight()
+            );
+            int w = (int) (src.getWidth() * scale);
+            int h = (int) (src.getHeight() * scale);
+
+            Image img = src.getScaledInstance(w, h, Image.SCALE_SMOOTH);
+            return new ImageIcon(img);
+
+        } catch (Exception ex) {
+            return new ImageIcon(); // fallback empty icon
+        }
+    }
+
+
+    private void debugResources() {
+    try {
+        var root = getClass().getClassLoader().getResource("");
+        System.out.println("=== CLASSLOADER ROOT ===");
+        System.out.println(root);
+
+        System.out.println("\n=== LISTING /images/ ===");
+        var imagesUrl = getClass().getClassLoader().getResource("images/");
+        System.out.println("images URL = " + imagesUrl);
+
+    } catch (Exception e) {
+        e.printStackTrace();
+    }
+}
+
+
+
+
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> new CustomerScreen().setVisible(true));
+        
     }
 }

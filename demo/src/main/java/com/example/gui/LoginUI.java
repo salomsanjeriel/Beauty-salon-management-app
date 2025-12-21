@@ -5,9 +5,11 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 
-import com.example.dao.CustomerDao;
+import com.example.gui.customer.CustomerScreen;
+import com.example.gui.staff.StaffScreen;
 // Auth service import
 import com.example.service.AuthService;
+import com.example.service.EmployeeService;
 
 
 /**
@@ -22,8 +24,16 @@ public class LoginUI extends JFrame {
     private RoundedTextField loginEmail;
     private RoundedPasswordField loginPassword;
 
+    // Register form fields
+    private RoundedTextField regFirstName;
+    private RoundedTextField regLastName;
+    private RoundedTextField regEmail;
+    private RoundedPasswordField regPass;
+
     // NEW: auth service
     private final AuthService authService = new AuthService();
+    private final EmployeeService employeeService = new EmployeeService();
+    
 
     // References for the tab toggles for direct access
     private JToggleButton tabLogin;
@@ -165,64 +175,34 @@ public class LoginUI extends JFrame {
 
         left.add(Box.createVerticalStrut(30));
 
-        JLabel quickLabel = new JLabel("Quick Demo Access:");
-        quickLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        quickLabel.setForeground(new Color(120, 120, 120));
-        left.add(quickLabel);
+        ResponsiveImagePanel imagePanel =
+    new ResponsiveImagePanel("/images/side_banner.jpg");
+
+    imagePanel.setPreferredSize(new Dimension(400, 300));
+    imagePanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 400));
+    imagePanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+    
+
+
+    left.add(Box.createVerticalStrut(20));
+    left.add(imagePanel);
+    left.add(Box.createVerticalStrut(30));
+
+        
+//        promoImage.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+  
+
 
         left.add(Box.createRigidArea(new Dimension(0, 12)));
 
-        // Quick demo gradient buttons (pink, purple, blue)
-        GradientButton demoCustomer = new GradientButton("Login as Customer",
-                new Color(255, 219, 230), new Color(255, 189, 210));
-        GradientButton demoStaff = new GradientButton("Login as Staff",
-                new Color(235, 225, 255), new Color(215, 195, 255));
-        GradientButton demoAdmin = new GradientButton("Login as Admin",
-                new Color(220, 235, 255), new Color(200, 225, 255));
+        left.add(Box.createRigidArea(new Dimension(0, 12)));
 
-        // style
-        demoCustomer.setPreferredSize(new Dimension(260, 48));
-        demoStaff.setPreferredSize(new Dimension(260, 48));
-        demoAdmin.setPreferredSize(new Dimension(260, 48));
-        demoCustomer.setFocusable(false);
-        demoStaff.setFocusable(false);
-        demoAdmin.setFocusable(false);
-        demoCustomer.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        demoStaff.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        demoAdmin.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        demoCustomer.setAlignmentX(Component.LEFT_ALIGNMENT);
-        demoStaff.setAlignmentX(Component.LEFT_ALIGNMENT);
-        demoAdmin.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        // actions: demo role
-        demoCustomer.addActionListener(e -> doDemoLogin("customer"));
-        demoStaff.addActionListener(e -> doDemoLogin("staff"));
-        demoAdmin.addActionListener(e -> doDemoLogin("admin"));
-
-        JPanel demos = new JPanel();
-        demos.setOpaque(false);
-        demos.setLayout(new BoxLayout(demos, BoxLayout.Y_AXIS));
-        demos.add(Box.createRigidArea(new Dimension(0, 6)));
-        demos.add(wrapComponent(demoCustomer));
-        demos.add(Box.createRigidArea(new Dimension(0, 12)));
-        demos.add(wrapComponent(demoStaff));
-        demos.add(Box.createRigidArea(new Dimension(0, 12)));
-        demos.add(wrapComponent(demoAdmin));
-        left.add(demos);
 
         left.add(Box.createVerticalGlue());
         return left;
     }
 
-    // helper to center component inside panel to keep consistent width
-    private JPanel wrapComponent(JComponent comp) {
-        JPanel p = new JPanel(new BorderLayout());
-        p.setOpaque(false);
-        p.add(comp, BorderLayout.CENTER);
-        Dimension pref = comp.getPreferredSize();
-        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, pref.height));
-        return p;
-    }
 
     // --- Right authentication card with Login/Register tabs ---
     private JPanel createRightPanel() {
@@ -322,42 +302,57 @@ public class LoginUI extends JFrame {
         addLabeled(p, "Password", loginPassword, c);
 
         c.gridy++;
+        // Role Selection
+        String[] roles = {"Customer", "Admin", "Staff"};
+        JComboBox<String> roleCombo = new JComboBox<>(roles);
+        roleCombo.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        roleCombo.setBackground(Color.WHITE);
+        roleCombo.setFocusable(false);
+        
+        // Wrap combo in a rounded styling if possible, or just add it
+        // A simple labeled row for now
+        addLabeled(p, "Select Role", roleCombo, c);
+
+        c.gridy++;
         c.insets = new Insets(20, 20, 20, 20);
 
-    GradientButton signIn = new GradientButton("Sign In", new Color(255, 90, 188), new Color(133, 36, 255));
-    signIn.setPreferredSize(new Dimension(450, 48));
-    signIn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-    signIn.addActionListener(e -> {
-    // 1) Read email + password from fields
-    String email = loginEmail.getText().trim();
-    String password = new String(loginPassword.getPassword());
+        GradientButton signIn = new GradientButton("Sign In", new Color(255, 90, 188), new Color(133, 36, 255));
+        signIn.setPreferredSize(new Dimension(450, 48));
+        signIn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
 
-    try {
-        // 2) Ask AuthService to log in the customer (this sets Session internally)
-        authService.loginCustomer(email, password);
+        signIn.addActionListener(e -> {
+            String email = loginEmail.getText().trim();
+            String password = new String(loginPassword.getPassword());
+            String selectedRole = (String) roleCombo.getSelectedItem();
 
-        // 3) On success, open CustomerScreen and close LoginUI
-        SwingUtilities.invokeLater(() -> {
-            CustomerScreen cs = new CustomerScreen();
-            cs.setVisible(true);
+            if (email.isEmpty() || password.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Please enter email and password.", "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            try {
+                if ("Customer".equals(selectedRole)) {
+                    authService.loginCustomer(email, password);
+                    new CustomerScreen().setVisible(true);
+                } else if ("Staff".equals(selectedRole)) {
+                    employeeService.loginEmployee(email, password);
+                    new StaffScreen().setVisible(true);
+                } else if ("Admin".equals(selectedRole)) {
+                    // Admin uses AdminDao via AuthService
+                    authService.loginAdmin(email, password);
+                    new com.example.gui.admin.AdminDashboard().setVisible(true);
+                }
+                dispose(); // Close login window on success
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "Login Failed: " + ex.getMessage(),
+                    "Login Error",
+                    JOptionPane.ERROR_MESSAGE
+                );
+            }
         });
-        SwingUtilities.invokeLater(this::dispose);
 
-    } catch (IllegalArgumentException ex) {
-        // validation / invalid credentials
-        JOptionPane.showMessageDialog(this,
-                ex.getMessage(),
-                "Login failed",
-                JOptionPane.ERROR_MESSAGE);
-    } catch (RuntimeException ex) {
-        // DB or unexpected issue
-        JOptionPane.showMessageDialog(this,
-                "Unexpected error: " + ex.getMessage(),
-                "Error",
-                JOptionPane.ERROR_MESSAGE);
-    }
-});
-        
 
 
         JPanel bwrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -384,81 +379,195 @@ public class LoginUI extends JFrame {
         c.weightx = 1.0;
         c.weighty = 0.0;
 
-        // Full Name
-        RoundedTextField name = new RoundedTextField();
-        name.setPlaceholder("Enter your full name");
-        addLabeled(p, "Full Name", name, c);
+        // First Name
+        RoundedTextField fname = new RoundedTextField();
+        fname.setPlaceholder("Enter First Name");
+        addLabeled(p, "First Name", fname, c);
+        this.regFirstName = fname;
+
+        // Last Name
+        c.gridy++;
+        RoundedTextField lname = new RoundedTextField();
+        lname.setPlaceholder("Enter Last Name");
+        addLabeled(p, "Last Name", lname, c);
+        this.regLastName = lname;
 
         // Email
         c.gridy++;
         RoundedTextField email = new RoundedTextField();
         email.setPlaceholder("Enter your email");
         addLabeled(p, "Email", email, c);
+        this.regEmail = email;
 
         // Phone
         c.gridy++;
-        RoundedTextField phone = new RoundedTextField();
-        phone.setPlaceholder("Enter your phone number");
-        addLabeled(p, "Phone Number", phone, c);
+        // Phone Numbers Section
+        JPanel phoneSection = new JPanel(new BorderLayout());
+        phoneSection.setOpaque(false);
+
+        JLabel phoneLabel = new JLabel("Phone Numbers");
+        phoneLabel.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+        phoneLabel.setForeground(new Color(50, 50, 60));
+        phoneSection.add(phoneLabel, BorderLayout.NORTH);
+
+        JPanel phonesListPanel = new JPanel();
+        phonesListPanel.setLayout(new BoxLayout(phonesListPanel, BoxLayout.Y_AXIS));
+        phonesListPanel.setOpaque(false);
+        phoneSection.add(phonesListPanel, BorderLayout.CENTER);
+
+        // Add initial phone field
+        addPhoneRow(phonesListPanel, true);
+
+        // Add "Add another phone number" button
+        JButton addPhoneBtn = new JButton("\u2295 Add another phone number");
+        addPhoneBtn.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        addPhoneBtn.setForeground(new Color(80, 80, 90));
+        addPhoneBtn.setBackground(new Color(240, 240, 245));
+        addPhoneBtn.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 220, 230), 1),
+            BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        ));
+        addPhoneBtn.setFocusPainted(false);
+        addPhoneBtn.setContentAreaFilled(true); // Let background show
+        addPhoneBtn.setOpaque(true); 
+        // Gradient button logic interferes if we reuse it, so standard button here
+        
+        // Custom painting for rounded look if desired, but standard is okay for now.
+        // Let's use a simpler style that matches the image roughly (grey rounded).
+        addPhoneBtn.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        addPhoneBtn.setBackground(new Color(235, 235, 240));
+        addPhoneBtn.setOpaque(true);
+        addPhoneBtn.setBorderPainted(false);
+        
+        addPhoneBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        
+        addPhoneBtn.addActionListener(e -> {
+            addPhoneRow(phonesListPanel, false);
+            // Revalidate to expand the scroll pane
+            phonesListPanel.revalidate();
+            // Find the parent scroll pane or just the main panel to revalidate
+            p.revalidate();
+            p.repaint();
+        });
+
+        JPanel btnWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 6));
+        btnWrap.setOpaque(false);
+        btnWrap.add(addPhoneBtn);
+        phoneSection.add(btnWrap, BorderLayout.SOUTH);
+
+        p.add(phoneSection, c);
 
         // Password
         c.gridy++;
         RoundedPasswordField pass = new RoundedPasswordField();
         pass.setPlaceholder("Create a password");
         addLabeled(p, "Password", pass, c);
-
-        // Register As label
-        c.gridy++;
-        c.insets = new Insets(10, 20, 4, 20);
-        JLabel roleLabel = new JLabel("Register As");
-        roleLabel.setFont(new Font("Segoe UI", Font.PLAIN, 15));
-        roleLabel.setForeground(new Color(50, 50, 60));
-        JPanel labelWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        labelWrap.setOpaque(false);
-        labelWrap.add(roleLabel);
-        p.add(labelWrap, c);
-
-        // Role buttons
-        c.gridy++;
-        c.insets = new Insets(6, 20, 4, 20);
-        JPanel rolePanel = new JPanel(new GridLayout(1, 3, 12, 0));
-        rolePanel.setOpaque(false);
-
-        GradientToggleButton rbCustomer = new GradientToggleButton("Customer", new Color(255, 182, 193), new Color(255, 105, 180));
-        GradientToggleButton rbStaff = new GradientToggleButton("Staff", new Color(186, 85, 211), new Color(138, 43, 226));
-        GradientToggleButton rbAdmin = new GradientToggleButton("Admin", new Color(135, 206, 250), new Color(70, 130, 180));
-        rbCustomer.setPreferredSize(new Dimension(140, 44));
-        rbStaff.setPreferredSize(new Dimension(140, 44));
-        rbAdmin.setPreferredSize(new Dimension(140, 44));
-
-        ButtonGroup roleGroup = new ButtonGroup();
-        roleGroup.add(rbCustomer);
-        roleGroup.add(rbStaff);
-        roleGroup.add(rbAdmin);
-        rbCustomer.setSelected(true);
-
-        rolePanel.add(rbCustomer);
-        rolePanel.add(rbStaff);
-        rolePanel.add(rbAdmin);
-
-        JPanel roleWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        roleWrap.setOpaque(false);
-        roleWrap.add(rolePanel);
-        p.add(roleWrap, c);
+        this.regPass = pass;
 
         // Create Account button
         c.gridy++;
-        c.insets = new Insets(16, 20, 20, 20);
+        c.insets = new Insets(10, 20, 10, 20); // Reduced from 16, 20, 20, 20
         GradientButton create = new GradientButton("Create Account", new Color(255, 90, 188), new Color(133, 36, 255));
-        create.setPreferredSize(new Dimension(450, 48));
-        create.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        create.addActionListener(e -> JOptionPane.showMessageDialog(this, "Account created (demo)"));
+        create.setPreferredSize(new Dimension(450, 40)); // Reduced height from 48 to 40
+        create.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        
+        create.addActionListener(e -> {
+            String f = regFirstName.getText().trim();
+            String l = regLastName.getText().trim();
+            String mail = regEmail.getText().trim();
+            String pwd = new String(pass.getPassword());
+            java.util.List<String> phones = getPhoneNumbers(phonesListPanel);
+
+            if (f.isEmpty() || l.isEmpty() || mail.isEmpty() || pwd.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Please fill in all fields.", "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            try {
+                authService.registerCustomer(f, l, mail, pwd, phones);
+                JOptionPane.showMessageDialog(this, 
+                    "Account created successfully!\nPlease login.", 
+                    "Success", JOptionPane.INFORMATION_MESSAGE);
+                
+                // Switch to login tab
+                if (tabLogin != null) tabLogin.doClick(); // simulate click
+                else if (rightCardLayout != null) rightCardLayout.show(rightCardPanel, "login");
+                
+                // clear fields
+                regFirstName.setText("");
+                regLastName.setText("");
+                regEmail.setText("");
+                pass.setText("");
+                
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, 
+                    ex.getMessage(), 
+                    "Registration Failed", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+
         JPanel createWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         createWrap.setOpaque(false);
         createWrap.add(create);
         p.add(createWrap, c);
 
         return p;
+    }
+
+    private void addPhoneRow(JPanel container, boolean isFirst) {
+        JPanel row = new JPanel(new GridBagLayout());
+        row.setOpaque(false);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        gbc.weightx = 1.0;
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        
+        RoundedTextField field = new RoundedTextField();
+        field.setPlaceholder("Enter your phone number");
+        field.setPreferredSize(new Dimension(200, 40)); 
+        
+        row.add(field, gbc);
+
+        if (!isFirst) {
+            JButton removeBtn = new JButton("-"); 
+            removeBtn.setFont(new Font("Segoe UI", Font.BOLD, 18));
+            removeBtn.setForeground(new Color(100, 100, 110));
+            removeBtn.setBorder(null);
+            removeBtn.setFocusPainted(false);
+            removeBtn.setContentAreaFilled(false);
+            removeBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            removeBtn.setPreferredSize(new Dimension(40, 40));
+            
+            removeBtn.addMouseListener(new MouseAdapter() {
+                public void mouseEntered(MouseEvent e) { removeBtn.setForeground(Color.RED); }
+                public void mouseExited(MouseEvent e) { removeBtn.setForeground(new Color(100, 100, 110)); }
+            });
+
+            removeBtn.addActionListener(e -> {
+                container.remove(row);
+                // Also remove the strut/spacer if possible? The simplified approach is just revalidating.
+                // Note: The simple addition adds a strut after. Removing just the row might leave double struts.
+                // A better approach for the container is to just revalidate.
+                
+                // Correction: In addPhoneRow we add row AND strut.
+                // To remove cleanly we might need to remove the strut too.
+                // For simplicity in this quick implementation, let's just use empty border on the row instead of strut.
+                container.revalidate();
+                container.repaint();
+            });
+
+            gbc.gridx = 1;
+            gbc.weightx = 0.0;
+            gbc.insets = new Insets(0, 8, 0, 0);
+            row.add(removeBtn, gbc);
+        }
+
+        // Use border for spacing instead of strut to make removal easier
+        row.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+        container.add(row);
     }
 
     // helper: add label + field row
@@ -479,38 +588,18 @@ public class LoginUI extends JFrame {
         parent.add(row, c);
     }
 
-    // Demo login: sets a valid customer session for "customer" role
-    private void doDemoLogin(String role) {
-        if (tabLogin != null) {
-            tabLogin.setSelected(true);
-        }
-
-        // show login card only
-        if (rightCardLayout != null && rightCardPanel != null) {
+    // Admin demo login
+    private void doAdminDemoLogin() {
+        // Focus login tab for visual consistency
+        if (tabLogin != null) tabLogin.setSelected(true);
+        if (rightCardLayout != null && rightCardPanel != null)
             rightCardLayout.show(rightCardPanel, "login");
-        }
-        
-        if ("customer".equals(role)) {
-            try {
-                // Let AuthService handle demo customer (sets Session)
-                authService.loginDemoCustomer();
-            } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this,
-                        "Demo login failed: " + ex.getMessage(),
-                        "Demo login failed",
-                        JOptionPane.ERROR_MESSAGE);
-                return;
-            }
 
-            SwingUtilities.invokeLater(() -> {
-                CustomerScreen cs = new CustomerScreen();
-                cs.setVisible(true);
-            });
-            SwingUtilities.invokeLater(this::dispose);
-            return;
-        }
-
-
+        // TODO: add real admin auth later
+        SwingUtilities.invokeLater(() -> {
+            new com.example.gui.admin.AdminDashboard().setVisible(true);
+            dispose();
+        });
 
         // For non-customer demos, we just reveal login tab
         if (loginEmail != null) {
@@ -609,63 +698,7 @@ public class LoginUI extends JFrame {
         }
     }
 
-    private static class GradientToggleButton extends JToggleButton {
-        private final Color start, end;
 
-        GradientToggleButton(String text, Color start, Color end) {
-            super(text);
-            this.start = start;
-            this.end = end;
-            setContentAreaFilled(false);
-            setFocusPainted(false);
-            setBorderPainted(false);
-            setOpaque(false);
-            setForeground(Color.WHITE);
-            setFont(new Font("Segoe UI", Font.BOLD, 14));
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    repaint();
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    repaint();
-                }
-            });
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            int w = getWidth(), h = getHeight();
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-            float factor = (getModel().isPressed() ? 0.92f : (getModel().isRollover() || isSelected() ? 0.98f : 1f));
-            Color s = darken(start, factor);
-            Color e = darken(end, factor);
-            GradientPaint gp = new GradientPaint(0f, 0f, s, (float) w, (float) h, e);
-            g2.setPaint(gp);
-            g2.fillRoundRect(0, 0, w, h, 18, 18);
-
-            if (isSelected()) {
-                g2.setStroke(new BasicStroke(3f));
-                g2.setColor(new Color(255, 255, 255, 150));
-                g2.drawRoundRect(1, 1, w - 3, h - 3, 18, 18);
-            }
-
-            g2.dispose();
-            super.paintComponent(g);
-        }
-
-        private Color darken(Color c, float factor) {
-            int r = (int) (c.getRed() * factor);
-            int g = (int) (c.getGreen() * factor);
-            int b = (int) (c.getBlue() * factor);
-            return new Color(Math.min(255, r), Math.min(255, g), Math.min(255, b), c.getAlpha());
-        }
-    }
 
     private static class RoundedPanel extends JPanel {
         private final int arc;
@@ -693,6 +726,24 @@ public class LoginUI extends JFrame {
             g2.dispose();
             super.paintComponent(g);
         }
+    }
+
+    private java.util.List<String> getPhoneNumbers(JPanel container) {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        for (Component c : container.getComponents()) {
+            if (c instanceof JPanel) {
+                JPanel row = (JPanel) c;
+                for (Component rc : row.getComponents()) {
+                    if (rc instanceof RoundedTextField) {
+                        String txt = ((RoundedTextField) rc).getText().trim();
+                        if (!txt.isEmpty()) {
+                            list.add(txt);
+                        }
+                    }
+                }
+            }
+        }
+        return list;
     }
 
     private static class RoundedTextField extends JTextField {
@@ -781,4 +832,59 @@ public class LoginUI extends JFrame {
         });
     }
 
+    // Responsive image creater helper
+    class ResponsiveImagePanel extends JPanel {
+
+    private final Image original;
+
+    ResponsiveImagePanel(String resourcePath) {
+        this.original = new ImageIcon(
+            getClass().getResource(resourcePath)
+        ).getImage();
+
+        setOpaque(false);
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+
+        if (original == null) return;
+
+        int panelW = getWidth();
+        int panelH = getHeight();
+
+        int imgW = original.getWidth(null);
+        int imgH = original.getHeight(null);
+
+        if (imgW <= 0 || imgH <= 0) return;
+
+        // Maintain aspect ratio
+        double scale = Math.min(
+            (double) panelW / imgW,
+            (double) panelH / imgH
+        );
+
+        int drawW = (int) (imgW * scale);
+        int drawH = (int) (imgH * scale);
+
+        int x = (panelW - drawW) / 2;
+        int y = (panelH - drawH) / 2;
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_BILINEAR
+        );
+
+        g2.drawImage(original, x, y, drawW, drawH, this);
+        g2.dispose();
+    }
 }
+
+
+
+}
+
+
+

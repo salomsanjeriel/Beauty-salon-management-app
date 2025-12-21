@@ -10,14 +10,16 @@ import java.util.Optional;
 
 public class CustomerDao {
 
-    // ---------- LOGIN: email + password ----------
+    // ----------------------------------------------------
+    // LOGIN
+    // ----------------------------------------------------
     public Optional<Customer> findByEmailAndPassword(String email, String password) {
         String sql = """
             SELECT cus_id, cus_fName, cus_lName, cus_email, cus_password
             FROM customers
             WHERE cus_email = ? AND cus_password = ?
             LIMIT 1
-            """;
+        """;
 
         try (Connection conn = DBconnection.get();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -26,10 +28,9 @@ public class CustomerDao {
             ps.setString(2, password);
 
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return Optional.of(map(rs));
-                }
+                if (rs.next()) return Optional.of(map(rs));
             }
+
             return Optional.empty();
 
         } catch (SQLException e) {
@@ -37,13 +38,15 @@ public class CustomerDao {
         }
     }
 
-    // ---------- BASIC CRUD (optional but useful) ----------
 
+    // ----------------------------------------------------
+    // INSERT
+    // ----------------------------------------------------
     public int insert(Customer c) throws SQLException {
         String sql = """
             INSERT INTO customers (cus_fName, cus_lName, cus_email, cus_password)
             VALUES (?, ?, ?, ?)
-            """;
+        """;
 
         try (Connection conn = DBconnection.get();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -58,16 +61,21 @@ public class CustomerDao {
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 if (rs.next()) return rs.getInt(1);
             }
+
             return -1;
         }
     }
 
+
+    // ----------------------------------------------------
+    // FIND BY ID
+    // ----------------------------------------------------
     public Customer findById(int id) throws SQLException {
         String sql = """
             SELECT cus_id, cus_fName, cus_lName, cus_email, cus_password
             FROM customers
             WHERE cus_id = ?
-            """;
+        """;
 
         try (Connection conn = DBconnection.get();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -77,27 +85,96 @@ public class CustomerDao {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return map(rs);
             }
+
             return null;
         }
     }
 
-    // Only if you still need that old "any customer" hack
-    public Optional<Integer> findAnyCustomerId() {
-        String sql = "SELECT cus_id FROM customers LIMIT 1";
+
+    // ----------------------------------------------------
+    // FIND ALL (Needed for Admin UI)
+    // ----------------------------------------------------
+    public List<Customer> findAll() throws SQLException {
+        String sql = """
+            SELECT cus_id, cus_fName, cus_lName, cus_email, cus_password
+            FROM customers
+            ORDER BY cus_id asc
+        """;
+
+        List<Customer> list = new ArrayList<>();
 
         try (Connection conn = DBconnection.get();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
-            if (rs.next()) return Optional.of(rs.getInt(1));
-            return Optional.empty();
+            while (rs.next()) {
+                list.add(map(rs));
+            }
+        }
 
-        } catch (SQLException e) {
-            throw new RuntimeException("Error finding any customer", e);
+        return list;
+    }
+
+
+    // ----------------------------------------------------
+    // UPDATE (Needed for Admin UI → Edit customer)
+    // ----------------------------------------------------
+    public boolean update(Customer c) throws SQLException {
+        String sql = """
+            UPDATE customers
+            SET cus_fName = ?, cus_lName = ?, cus_email = ?, cus_password = ?
+            WHERE cus_id = ?
+        """;
+
+        try (Connection conn = DBconnection.get();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, c.getFirstName());
+            ps.setString(2, c.getLastName());
+            ps.setString(3, c.getEmail());
+            ps.setString(4, c.getPassword());
+            ps.setInt(5, c.getId());
+
+            return ps.executeUpdate() == 1;
         }
     }
 
-    // ---------- helper ----------
+
+    // ----------------------------------------------------
+    // DELETE (Needed for Admin UI → Delete customer)
+    // ----------------------------------------------------
+    public boolean delete(int id) throws SQLException {
+        String sql = "DELETE FROM customers WHERE cus_id = ?";
+
+        try (Connection conn = DBconnection.get();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, id);
+            return ps.executeUpdate() == 1;
+        }
+    }
+    public Optional<Integer> findAnyCustomerId() {
+    String sql = "SELECT cus_id FROM customers LIMIT 1";
+
+    try (Connection conn = DBconnection.get();
+         PreparedStatement ps = conn.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        if (rs.next()) {
+            return Optional.of(rs.getInt(1));
+        }
+        return Optional.empty();
+
+    } catch (SQLException e) {
+        throw new RuntimeException("Error finding any customer", e);
+    }
+}
+
+
+
+    // ----------------------------------------------------
+    // Utility mapper
+    // ----------------------------------------------------
     private Customer map(ResultSet rs) throws SQLException {
         Customer c = new Customer();
         c.setId(rs.getInt("cus_id"));
@@ -107,4 +184,5 @@ public class CustomerDao {
         c.setPassword(rs.getString("cus_password"));
         return c;
     }
+
 }

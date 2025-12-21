@@ -86,7 +86,7 @@ public class AppointmentDao {
             """;
 
         try (Connection conn = DBconnection.get();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+            PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, empId);
             ps.setDate(2, Date.valueOf(date));
@@ -136,7 +136,7 @@ public class AppointmentDao {
         a.setStatus(rs.getString("status"));
 
         return a;
-    }
+    } 
 
     // -------------------------------------------------------------
     // ----------- REQUIRED BY CUSTOMER SCREEN (VERY IMPORTANT) ----
@@ -149,7 +149,9 @@ public class AppointmentDao {
         public LocalTime time;
         public String service;
         public String staff;
+        public String customer;
         public java.math.BigDecimal price;
+        public String status;
     }
 
     // Get all appointments for a specific customer
@@ -157,12 +159,13 @@ public class AppointmentDao {
 
         String sql = """
             SELECT a.app_id,
-                   a.start_date,
-                   a.start_time,
-                   s.ser_name,
-                   e.emp_fName,
-                   e.emp_LName,
-                   s.price
+                a.start_date,
+                a.start_time,
+                s.ser_name,
+                e.emp_fName,
+                e.emp_LName,
+                s.price,
+                a.status
             FROM appointment a
             LEFT JOIN services  s ON s.ser_id = a.ser_id
             LEFT JOIN employees e ON e.emp_id = a.emp_id
@@ -173,7 +176,7 @@ public class AppointmentDao {
         List<ApptView> list = new ArrayList<>();
 
         try (Connection conn = DBconnection.get();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+            PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, cusId);
 
@@ -190,6 +193,7 @@ public class AppointmentDao {
 
                     v.staff = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
                     v.price = rs.getBigDecimal(7);
+                    v.status = rs.getString(8);
 
                     list.add(v);
                 }
@@ -201,4 +205,117 @@ public class AppointmentDao {
 
         return list;
     }
+
+    public List<ApptView> findAllAdmin() {
+        String sql = """
+            SELECT a.app_id,
+                a.start_date,
+                a.start_time,
+                s.ser_name,
+                CONCAT(c.cus_fName, ' ', c.cus_lName) AS customer_name,
+                CONCAT(e.emp_fName, ' ', e.emp_LName) AS employee_name,
+                s.price,
+                a.status
+            FROM appointment a
+            LEFT JOIN customers c ON c.cus_id = a.cus_id
+            LEFT JOIN employees e ON e.emp_id = a.emp_id
+            LEFT JOIN services s ON s.ser_id = a.ser_id
+            ORDER BY a.start_date DESC, a.start_time DESC
+            """;
+
+        List<ApptView> list = new ArrayList<>();
+
+        try (Connection conn = DBconnection.get();
+            PreparedStatement ps = conn.prepareStatement(sql);
+            ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                ApptView v = new ApptView();
+                v.appId   = rs.getInt(1);
+                v.date    = rs.getDate(2).toLocalDate();
+                v.time    = rs.getTime(3).toLocalTime();
+                v.service = rs.getString(4);
+                v.customer = rs.getString(5);
+                v.staff    = rs.getString(6);
+                v.price    = rs.getBigDecimal(7);
+                v.status   = rs.getString(8);
+                list.add(v);
+            }
+
+        } catch (SQLException e) {
+            throw new RuntimeException("Error loading admin appointments", e);
+        }
+
+        return list;
+    }
+
+
+    // find the Pending cancellations for 
+    public List<ApptView> findPendingCancels() {
+    String sql = """
+        SELECT a.app_id,
+               a.start_date,
+               a.start_time,
+               s.ser_name,
+               e.emp_fName,
+               e.emp_LName,
+               s.price,
+               a.status
+        FROM appointment a
+        LEFT JOIN services  s ON s.ser_id = a.ser_id
+        LEFT JOIN employees e ON e.emp_id = a.emp_id
+        WHERE a.status = 'PENDING_CANCEL'
+        ORDER BY a.start_date, a.start_time
+        """;
+
+    List<ApptView> list = new ArrayList<>();
+
+    try (Connection conn = DBconnection.get();
+         PreparedStatement ps = conn.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        while (rs.next()) {
+            ApptView v = new ApptView();
+            v.appId = rs.getInt(1);
+            v.date  = rs.getDate(2).toLocalDate();
+            v.time  = rs.getTime(3).toLocalTime();
+            v.service = rs.getString(4);
+
+            String first = rs.getString(5);
+            String last  = rs.getString(6);
+            v.staff = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
+
+            v.price  = rs.getBigDecimal(7);
+            v.status = rs.getString(8);
+
+            list.add(v);
+        }
+
+    } catch (SQLException e) {
+        throw new RuntimeException("Error loading pending cancellation requests", e);
+    }
+
+    return list;
+    }
+    public List<Appointment> findByEmployee(int empId) throws SQLException {
+        String sql = "SELECT * FROM appointment WHERE emp_id = ? ORDER BY start_date, start_time";
+
+        List<Appointment> list = new ArrayList<>();
+
+        try (Connection conn = DBconnection.get();
+            PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, empId);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(map(rs));
+                }
+            }
+        }
+        return list;
+    }
+
+
+
 }
